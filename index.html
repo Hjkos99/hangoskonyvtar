@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hangoskönyvtár</title>
+<meta name="theme-color" content="#2f5d4f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hangoskönyvtár">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm and unhurried, a home library built for one reader
+   IDEA: a real wooden bookshelf; taking a book down opens it on the table
+   PICTURE: the shelf itself, painted spines on planks, then an opening book
+   COLOUR and TYPE: linen and oak by day, deep green and walnut by night; each book brings its own colours; Fraunces + Nunito Sans
+   LAYOUT: shelf left, a narrow reading desk right; on phones search, shelf, then the upload card */
+:root{color-scheme:light dark;
+--bg:light-dark(#eee5d6,#16211e);--wall:light-dark(#e2d6c2,#1d2c28);
+--ink:light-dark(#2a2017,#efe8dc);--soft:light-dark(#6e5b48,#b8ad9c);
+--wood:light-dark(#a46f3c,#5a3920);--woodD:light-dark(#77491f,#382212);--woodL:light-dark(#c8955f,#7b5233);
+--card:light-dark(#faf5ec,#22312d);--line:light-dark(#d8c9b1,#34453f);
+--accent:light-dark(#2f5d4f,#93cbb6);--accentInk:light-dark(#fff,#10201b);
+--paper:#fbf5e9;--paperInk:#2a2017;--paperSoft:#6e5b48}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--bg);color:var(--ink);font:17px/1.55 "Nunito Sans",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.top{max-width:1340px;margin:0 auto;padding:30px max(4vw,16px) 6px}
+h1{font:600 clamp(34px,4.6vw,50px)/1.05 Fraunces,Georgia,serif;margin:0}
+.sub{margin:6px 0 0;color:var(--soft);font-size:18px}
+.room{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:28px;max-width:1340px;margin:0 auto;padding:18px max(4vw,16px) 56px;transition:filter .7s,opacity .7s}
+body.reading .room,body.reading .top{filter:blur(3px) saturate(.7);opacity:.35}
+.shelfHead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:22px}
+.count{color:var(--soft)}
+.seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;border-radius:999px;padding:8px 16px;min-height:44px}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--accentInk);font-weight:700}
+.case{position:relative;background:linear-gradient(180deg,rgba(0,0,0,.22),transparent 34px),var(--wall);border:14px solid var(--woodD);border-top-width:18px;border-bottom:0;border-radius:4px 4px 0 0;box-shadow:inset 0 0 50px rgba(0,0,0,.28),0 22px 30px -20px rgba(0,0,0,.55);margin:0 0 34px}
+.plate{position:absolute;top:-17px;left:50%;transform:translateX(-50%);background:linear-gradient(#e8cb88,#b48c45);color:#3a2910;font:600 15px/1 Fraunces,Georgia,serif;padding:6px 16px;border-radius:3px;box-shadow:0 2px 3px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.5);white-space:nowrap;z-index:2}
+.row{--rowH:264px;display:flex;flex-wrap:wrap;align-items:flex-end;column-gap:3px;padding:0 16px;min-height:var(--rowH);background:linear-gradient(180deg,transparent calc(var(--rowH) - 19px),var(--woodL) calc(var(--rowH) - 19px),var(--wood) calc(var(--rowH) - 13px),var(--woodD) calc(var(--rowH) - 1px)) 0 0/100% var(--rowH)}
+.slot{height:var(--rowH);padding-bottom:19px;display:flex;align-items:flex-end}
+.spine{position:relative;width:var(--w);height:var(--h);border:0;padding:16px 0 12px;border-radius:3px 3px 1px 1px;color:var(--t);background:linear-gradient(90deg,rgba(0,0,0,.28),rgba(255,255,255,.14) 20%,rgba(255,255,255,0) 45%,rgba(0,0,0,.22)),var(--c);box-shadow:2px 0 3px rgba(0,0,0,.3);display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:8px;transition:transform .25s ease;transform-origin:bottom center}
+.spine::before,.spine::after{content:"";position:absolute;left:5px;right:5px;height:2px;background:currentColor;opacity:.55}
+.spine::before{top:7px}.spine::after{bottom:6px}
+.spine:hover,.spine:focus-visible{transform:translateY(-10px) rotate(-1.5deg)}
+.spine.nofile{filter:saturate(.55) brightness(.92)}
+.spine .t{writing-mode:vertical-rl;font:600 var(--fs)/1 Fraunces,Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-height:calc(var(--h) - 82px)}
+.spine .a{writing-mode:vertical-rl;font-size:12px;white-space:nowrap;overflow:hidden;max-height:62px;opacity:.85}
+.rib{position:absolute;left:calc(50% - 4px);bottom:-15px;width:8px;height:24px;background:#b8352c;clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%)}
+.empty{padding:40px 24px;text-align:center;color:var(--soft);font-size:19px}
+.desk{display:flex;flex-direction:column;gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 18px 20px}
+.card h2{font:600 22px/1.15 Fraunces,Georgia,serif;margin:0 0 8px}
+.card p{margin:0 0 12px;color:var(--soft)}
+.search input{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:0 16px 0 46px;font-size:17px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' fill='none' stroke='%23887560' stroke-width='2'%3E%3Ccircle cx='9.5' cy='9.5' r='6.5'/%3E%3Cpath d='M14.5 14.5l5 5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:14px center}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{border:1px solid var(--line);background:none;border-radius:999px;padding:8px 14px;min-height:44px}
+.chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accentInk);font-weight:700}
+.drop{border:2px dashed var(--line);transition:background .2s,border-color .2s}
+.drop.over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--card))}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:999px;border:0;background:var(--accent);color:var(--accentInk);font-weight:700}
+.btn.ghost{background:none;border:1.5px solid currentColor;color:var(--ink)}
+.hint{font-size:14px;margin-top:10px!important}
+.status{margin-top:10px;font-size:15px;display:grid;gap:6px}
+.status div{color:var(--ink)}
+.sync{font-size:14px;color:var(--soft);margin-top:6px}
+@media(max-width:860px){.room{grid-template-columns:minmax(0,1fr);gap:20px}.desk{display:contents}.search{order:-3}.genres{order:-2}.shelfArea{order:0}.drop{order:1}}
+/* olvasójelenet */
+.sceneBg{position:fixed;inset:0;z-index:40;opacity:0;pointer-events:none}
+.stage{position:fixed;inset:0;z-index:50;perspective:2400px}
+.stage[hidden],.modal[hidden]{display:none}
+.close{position:absolute;top:14px;left:14px;z-index:5;border:0;border-radius:999px;background:rgba(251,245,233,.92);color:#2a2017;padding:0 18px;min-height:46px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.bookWrap{position:absolute;left:50%;top:calc(50% + 24px);width:var(--W);height:var(--H);margin-top:calc(var(--H) / -2);transform-style:preserve-3d}
+.narrow .bookWrap{margin-left:calc(var(--W) / -2);top:calc(50% + 30px)}
+.pageR,.cover,.front,.back{position:absolute;inset:0}
+.pageR{background:linear-gradient(90deg,rgba(0,0,0,.13),transparent 8%),var(--paper);color:var(--paperInk);border-radius:2px 10px 10px 2px;padding:28px 30px 24px 36px;overflow:auto;display:flex;flex-direction:column;gap:14px;box-shadow:2px 2px 0 #eadfca,4px 4px 0 #ddd0b8,6px 6px 0 #cfc1a6,0 40px 70px -20px rgba(0,0,0,.6)}
+.narrow .pageR{border-radius:10px;padding:24px 20px}
+.cover{transform-origin:left center;transform-style:preserve-3d;transform:translateZ(2px)}
+.front,.back{backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.front{border-radius:3px 10px 10px 3px;background:var(--c);color:var(--t);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:40px 34px;overflow:hidden;box-shadow:0 30px 60px -20px rgba(0,0,0,.6)}
+.front::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.32),rgba(255,255,255,.12) 3%,rgba(0,0,0,0) 8%);pointer-events:none}
+.front img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
+.narrow .front img{object-fit:contain}
+.front .ft{font:600 clamp(28px,3.4vw,42px)/1.08 Fraunces,Georgia,serif;text-wrap:balance}
+.front .fa{margin-top:18px;font-style:italic;font-family:Fraunces,Georgia,serif;font-size:19px;opacity:.9}
+.front .fo{width:70px;height:2px;background:currentColor;opacity:.6;margin:22px auto}
+.back{transform:rotateY(180deg);border-radius:10px 2px 2px 10px;background:linear-gradient(270deg,rgba(0,0,0,.15),transparent 9%),var(--paper);color:var(--paperInk);padding:40px 38px 26px 34px;overflow:auto;display:flex;flex-direction:column;box-shadow:-2px 2px 0 #eadfca,-4px 4px 0 #ddd0b8,-6px 6px 0 #cfc1a6,0 40px 70px -20px rgba(0,0,0,.6)}
+.spineFace{position:absolute;top:0;bottom:0;left:0;width:var(--sw);background:linear-gradient(90deg,rgba(0,0,0,.25),rgba(255,255,255,.12) 30%,rgba(0,0,0,.2)),var(--c);color:var(--t);transform-origin:left center;transform:translateZ(calc(var(--sw) * -1)) rotateY(-90deg);display:flex;align-items:center;justify-content:center;border-radius:3px}
+.spineFace span{writing-mode:vertical-rl;font:600 18px Fraunces,Georgia,serif;white-space:nowrap;overflow:hidden;max-height:90%}
+.genreTag{font-size:15px;font-style:italic;color:var(--paperSoft);font-family:Fraunces,Georgia,serif}
+.bt{font:600 clamp(30px,3.3vw,42px)/1.06 Fraunces,Georgia,serif;margin:8px 0 6px;text-wrap:balance}
+.ba{font:italic 400 19px/1.3 Fraunces,Georgia,serif;margin:0;color:var(--paperSoft)}
+.orn{display:block;width:120px;height:18px;margin:20px 0 18px;color:var(--c2)}
+.teaser{font-size:18px;line-height:1.62;margin:0}
+.back .teaser::first-letter{font:600 3.1em/0.9 Fraunces,Georgia,serif;float:left;margin:4px 8px 0 0;color:var(--c2)}
+.meta{margin-top:auto;padding-top:20px;font-size:15px;color:var(--paperSoft);display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;justify-content:space-between}
+.linkBtn{border:0;background:none;padding:10px 0;min-height:44px;color:var(--paperSoft);text-decoration:underline;font-size:15px}
+.linkBtn.warn{color:#a3271d;font-weight:700}
+.leftDup{display:none}
+.narrow .leftDup{display:block;padding-bottom:6px;border-bottom:1px solid #e3d6c0}
+/* hangválasztó */
+.vsel{position:relative}
+.vbtn{width:100%;display:flex;align-items:center;gap:12px;text-align:left;border:1px solid #dccdb4;background:#fffaf1;border-radius:14px;padding:10px 14px;min-height:60px;color:#2a2017}
+.vbtn small{display:block;font-size:13px;color:#7a6852}
+.vbtn b{font-size:18px}
+.vbtn .chev{margin-left:auto;width:18px;height:18px;transition:transform .2s;flex:none}
+.vbtn[aria-expanded=true] .chev{transform:rotate(180deg)}
+.vpop{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:10;background:#fffaf1;border:1px solid #dccdb4;border-radius:14px;box-shadow:0 18px 40px -12px rgba(0,0,0,.45);padding:8px;display:grid;gap:6px;max-height:min(340px,55vh);overflow:auto}
+.vpop[hidden]{display:none}
+.voice{display:flex;align-items:center;gap:8px;border-radius:10px;padding:4px 4px 4px 10px}
+.voice.on{background:color-mix(in srgb,var(--c2) 12%,#fffaf1)}
+.voice .pick{flex:1;display:flex;align-items:center;gap:10px;border:0;background:none;text-align:left;padding:6px 0;min-height:44px;color:#2a2017}
+.dot{width:20px;height:20px;border-radius:50%;border:2px solid #b8a68c;flex:none;display:grid;place-items:center}
+.on .dot{border-color:var(--c2)}.on .dot::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--c2)}
+.vname{font-weight:700;display:block;line-height:1.2}.vnote{font-size:14px;color:#7a6852;display:block}
+.taste{border:1px solid #d9cab1;background:#fff;border-radius:999px;padding:0 14px;min-height:44px;color:#2a2017;white-space:nowrap;display:flex;align-items:center;gap:6px;font-size:15px}
+.taste svg{width:14px;height:14px}
+.novoice{font-size:15px;color:#7a6852;background:#f4ead8;border-radius:10px;padding:12px 14px;margin:0}
+.reading{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:90px}
+.nowLine{font:italic 18px/1.5 Fraunces,Georgia,serif;color:#4d3e30;margin:0;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.player{display:grid;gap:12px}
+.times{display:flex;justify-content:space-between;font-size:15px;color:#6e5b48;font-variant-numeric:tabular-nums;gap:10px;white-space:nowrap}
+.times b{color:#2a2017}
+.bar{position:relative;height:28px;cursor:pointer;touch-action:none}
+.bar .track{position:absolute;left:0;right:0;top:11px;height:6px;border-radius:3px;background:#e5d9c4;transition:height .15s,top .15s}
+.bar:hover .track,.bar.drag .track{top:10px;height:8px}
+.bar .fill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--c2)}
+.bar .knob{position:absolute;top:6px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--c2);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.bar .tip{position:absolute;bottom:30px;transform:translateX(-50%);background:#2a2017;color:#fbf5e9;font-size:13px;padding:3px 8px;border-radius:6px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s}
+.bar:hover .tip,.bar.drag .tip{opacity:1}
+.ctrls{display:flex;justify-content:center;align-items:center;gap:18px}
+.skip{border:1px solid #d9cab1;background:#fff;border-radius:999px;min-height:46px;padding:0 14px;color:#2a2017;font-size:15px;font-weight:600;white-space:nowrap}
+.play{width:74px;height:74px;border-radius:50%;border:0;background:var(--c2);color:#fff;display:grid;place-items:center;box-shadow:0 8px 20px -6px rgba(0,0,0,.45);transition:transform .15s}
+.play:active{transform:scale(.95)}.play svg{width:30px;height:30px;pointer-events:none}
+.tempo{display:flex;align-items:center;gap:12px}
+.tempo label{font-weight:700}
+.tempo input{flex:1;accent-color:var(--c2);min-height:44px}
+.tempo output{font-variant-numeric:tabular-nums;width:3.4em;text-align:right;font-weight:700}
+.needFile{margin-top:auto;background:#f4ead8;border-radius:12px;padding:16px 18px}
+.needFile p{margin:0 0 12px;color:#5d4c3b}
+.needFile .btn{background:var(--c2);color:#fff}
+.needFile[hidden],.playArea[hidden]{display:none}
+.playArea{display:flex;flex-direction:column;gap:14px;flex:1}
+/* duplikátum-ablak */
+.modal{position:fixed;inset:0;z-index:80;background:rgba(20,14,8,.55);display:grid;place-items:center;padding:20px}
+.mcard{background:var(--paper);color:var(--paperInk);max-width:480px;width:100%;border-radius:16px;padding:30px 30px 24px;box-shadow:0 30px 80px -20px rgba(0,0,0,.7);text-align:center}
+.mcard h2{font:600 28px/1.15 Fraunces,Georgia,serif;margin:6px 0 14px;text-wrap:balance}
+.mcard p{margin:0 0 12px;font-size:17px;line-height:1.6;color:#4d3e30}
+.mcard .orn{margin:0 auto;color:#9a7b4f}
+.mcard ul{list-style:none;padding:0;margin:0 0 14px;font:italic 18px/1.5 Fraunces,Georgia,serif}
+.mbtns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:18px}
+.mcard .btn.ghost{color:#2a2017}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* PIN-képernyő */
+.pin{position:fixed;inset:0;z-index:90;background:var(--bg);display:grid;place-items:center;padding:24px}
+.pin[hidden]{display:none}
+.pinCard{max-width:380px;width:100%;text-align:center}
+.pinCard img{width:96px;height:96px;border-radius:22px;box-shadow:0 12px 30px -10px rgba(0,0,0,.4)}
+.pinCard h1{margin:18px 0 6px}
+.pinCard p{color:var(--soft);margin:0 0 20px}
+.pinIn{width:220px;font:600 40px/1 "Nunito Sans",system-ui,sans-serif;letter-spacing:.5em;text-align:center;padding:14px 0 14px .5em;border:2px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink)}
+.pinIn:focus{border-color:var(--accent);outline:none}
+.pinErr{color:#b3261e;min-height:1.6em;margin-top:12px;font-weight:600}
+/* érkező kötetek, hangkeret */
+.import{margin-top:12px;font-size:15px;color:var(--ink);display:flex;align-items:center;gap:10px}
+.import[hidden]{display:none}
+.import i{width:14px;height:14px;border-radius:50%;border:2px solid var(--accent);border-right-color:transparent;animation:spin 1s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.vusage{font-size:13px;color:#7a6852;padding:6px 10px 2px;line-height:1.4}
+.vgroup{font:italic 14px Fraunces,Georgia,serif;color:#7a6852;padding:8px 10px 0}
+.note{font-size:14px;color:#7a5a2c;background:#f6ead2;border-radius:10px;padding:8px 12px;margin:0}
+.note[hidden]{display:none}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Hangoskönyvtár</h1><p class="sub">Válassz egy könyvet a polcról, és felolvasom neked.</p>
+</header>
+<main class="room" id="room">
+  <section class="shelfArea" aria-label="Könyvespolc">
+    <div class="shelfHead">
+      <span class="count" id="count"></span>
+      <div class="seg" role="group" aria-label="Elrendezés">
+        <button type="button" data-view="all" aria-pressed="true">Egy polcon</button>
+        <button type="button" data-view="genre" aria-pressed="false">Műfajok szerint</button>
+      </div>
+    </div>
+    <div id="shelves"><div class="case"><div class="empty">A polc betöltése…</div></div></div>
+  </section>
+  <aside class="desk">
+    <label class="search"><span hidden>Keresés</span><input id="q" type="search" placeholder="Melyik történetet keressük?" autocomplete="off"></label>
+    <div class="card genres"><h2>Műfajok</h2><div class="chips" id="chips"></div></div>
+    <div class="card drop" id="drop">
+      <h2>Új kötet a polcra</h2>
+      <p>Új történet érkezett? Tedd ide, és szorítunk neki helyet a polcon.</p>
+      <label class="btn"><input type="file" id="file" accept=".epub,.pdf,application/epub+zip,application/pdf" multiple hidden>Könyv kiválasztása</label>
+      <p class="hint">EPUB vagy PDF, akár egyszerre több is. Ide is húzhatod őket.</p>
+      <div class="status" id="status" aria-live="polite"></div>
+      <div class="import" id="import" hidden><i></i><span id="importText"></span></div>
+    </div>
+  </aside>
+</main>
+<div class="sceneBg" id="sceneBg"></div>
+<div class="stage" id="stage" hidden role="dialog" aria-modal="true" aria-labelledby="bTitle">
+  <button class="close" id="close" type="button">← Vissza a polcra</button>
+  <div class="bookWrap" id="wrap">
+    <div class="pageR" id="pageR">
+      <div class="leftDup" id="leftDup"></div>
+      <div class="vsel" id="vsel">
+        <button type="button" class="vbtn" id="vbtn" aria-expanded="false" aria-controls="vpop"><span><small>Ki olvassa fel?</small><b id="vcur">…</b></span><svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 8l5 5 5-5"/></svg></button>
+        <div class="vpop" id="vpop" hidden></div>
+      </div>
+      <p class="note" id="note" hidden></p>
+      <div class="playArea" id="playArea">
+        <div class="reading"><p class="nowLine" id="nowLine"></p></div>
+        <div class="player">
+          <div class="times"><span><b id="tEl">0:00</b> / <span id="tTot">0:00</span></span><span id="tLeft"></span></div>
+          <div class="bar" id="bar" role="slider" tabindex="0" aria-label="Hol tartunk a könyvben" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="track"><div class="fill" id="fill"></div></div><div class="knob" id="knob"></div><div class="tip" id="tip"></div>
+          </div>
+          <div class="ctrls">
+            <button class="skip" id="back" type="button" aria-label="Vissza 30 másodpercet">−30 mp</button>
+            <button class="play" id="play" type="button" aria-label="Felolvasás indítása"></button>
+            <button class="skip" id="fwd" type="button" aria-label="Előre 30 másodpercet">+30 mp</button>
+          </div>
+          <div class="tempo"><label for="rate">Tempó</label><input type="range" id="rate" min="0.6" max="1.6" step="0.05" value="1"><output id="rateOut" for="rate">1,0×</output></div>
+        </div>
+      </div>
+    </div>
+    <div class="spineFace" id="spineFace"><span id="sfTitle"></span></div>
+    <div class="cover" id="cover">
+      <div class="front" id="front"></div>
+      <div class="back" id="back2"></div>
+    </div>
+  </div>
+</div>
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="mcard">
+    <svg class="orn" viewBox="0 0 120 18" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 9h40M78 9h40"/><path d="M60 3c-6 0-9 6-14 6M60 15c-6 0-9-6-14-6M60 3c6 0 9 6 14 6M60 15c6 0 9-6 14-6"/><circle cx="60" cy="9" r="2.2" fill="currentColor"/></svg>
+    <h2 id="mTitle"></h2>
+    <div id="mBody"></div>
+    <div class="mbtns"><button type="button" class="btn ghost" id="mOpen">Nyisd ki nekem</button><button type="button" class="btn" id="mOk">Rendben</button></div>
+  </div>
+</div>
+<div class="pin" id="pin">
+  <div class="pinCard">
+    <img src="icon-192.png" alt="">
+    <h1>Hangoskönyvtár</h1>
+    <p>Írd be a négyjegyű kódot.</p>
+    <input class="pinIn" id="pinIn" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="4" aria-label="PIN-kód">
+    <div class="pinErr" id="pinErr" aria-live="polite"></div>
+  </div>
+</div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
