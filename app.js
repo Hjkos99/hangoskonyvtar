@@ -52,19 +52,22 @@ async function api(action,data){
 
 let books=[],cur=null,busy=false,narrow=false,lastSpineId=null,pendingRender=false;
 let TTS={enabled:false,usage:{chars:{}},limits:{}},ONEDRIVE={configured:false,connected:false},cloudVoices=[];
-const progress=new Map();
+const progress=new Map(),lastAt=new Map(),bookVoices=new Map();
 function cleanBook(d){d=d||{};const bg=(Array.isArray(d.bg)?d.bg:[]).map(x=>col(x,'#222222'));while(bg.length<3)bg.push(['#1c1a17','#3a3a3a','#e0c080'][bg.length]);
   return{id:String(d.id||''),title:String(d.title||'Névtelen kötet').slice(0,200),author:String(d.author||'').slice(0,200),genre:String(d.genre||'Egyéb').slice(0,60),teaser:String(d.teaser||'').slice(0,700),chars:Math.max(0,+d.chars||0),
    c:col(d.c,'#2f4b6e'),t:col(d.t,'#f1e3c3'),c2:col(d.c2,col(d.c,'#2f4b6e')),bg:bg.slice(0,3),ratio:Math.min(1.8,Math.max(1.1,+d.ratio||1.45)),hasCover:!!d.hasCover,added:+d.added||0}}
 const getPos=b=>progress.has(b.id)?progress.get(b.id):(localPos[b.id]||0);
 const lastSent={};
-function setPos(b,chars,force){if(!b)return;chars=Math.max(0,Math.round(chars));progress.set(b.id,chars);localPos[b.id]=chars;ls.set('hk-pos',localPos);
-  const now=Date.now();if(force||!lastSent[b.id]||now-lastSent[b.id]>20000){lastSent[b.id]=now;api('setPos',{id:b.id,pos:chars}).catch(()=>{})}}
+function setPos(b,chars,force){if(!b)return;chars=Math.max(0,Math.round(chars));progress.set(b.id,chars);localPos[b.id]=chars;ls.set('hk-pos',localPos);lastAt.set(b.id,Date.now());
+  const now=Date.now();if(force||!lastSent[b.id]||now-lastSent[b.id]>20000){lastSent[b.id]=now;const v=bookVoices.get(b.id);api('setPos',Object.assign({id:b.id,pos:chars},v?{voice:v}:{})).catch(()=>{})}}
 async function loadPages(b){const k=b.id;const c=await get('texts',k);if(Array.isArray(c))return c;const j=await api('text',{id:b.id});if(!Array.isArray(j.pages))return null;const pages=j.pages.map(String);put('texts',k,pages);return pages}
 async function loadCover(b){if(!b.hasCover)return null;const c=await get('covers',b.id);if(okImg(c))return c;try{const j=await api('cover',{id:b.id});if(okImg(j.img)){put('covers',b.id,j.img);return j.img}}catch(e){}return null}
 function applyLibrary(j){
   books=(j.books||[]).map(cleanBook).filter(b=>b.id);
   Object.entries(j.progress||{}).forEach(([k,v])=>{if(!(player.playing&&cur&&cur.id===k))progress.set(k,+v||0)});
+  Object.entries(j.lastAt||{}).forEach(([k,v])=>{if(+v>(lastAt.get(k)||0))lastAt.set(k,+v)});
+  Object.entries(j.voices||{}).forEach(([k,v])=>{if(typeof v==='string'&&!(player.playing&&cur&&cur.id===k))bookVoices.set(k,v)});
+  if(!applyLibrary.done){applyLibrary.done=true;if(!ls.get('hk-settings',{}).view&&lastAt.size)settings.view='recent'}
   TTS=j.tts||TTS;ONEDRIVE=j.onedrive||ONEDRIVE;
   if(cur){const n=books.find(b=>b.id===cur.id);if(n){Object.assign(cur,n);books[books.indexOf(n)]=cur}}
   render()}
@@ -86,20 +89,35 @@ function surname(a){return String(a||'').split(/,| és | & /).map(x=>x.trim().sp
 function dims(b){const h=196+hash(b.title)%42;const len=b.title.length;const fs=Math.min(19,Math.max(11,(h-86)/(len*.56)));const w=Math.round(Math.max(Math.min(64,Math.max(34,24+(b.chars||450000)/21000)),fs+20));return{h,w,fs:fs.toFixed(1)}}
 function spineHTML(b){const d=dims(b),p=getPos(b);return `<div class="slot"><button type="button" class="spine" data-id="${esc(b.id)}" style="--c:${b.c};--t:${b.t};--w:${d.w}px;--h:${d.h}px;--fs:${d.fs}px" aria-label="${esc(b.title)}, ${esc(b.author)}"><span class="t">${esc(b.title)}</span><span class="a">${esc(surname(b.author))}</span>${p>0?'<i class="rib" title="Itt tartasz"></i>':''}</button></div>`}
 function filtered(){const q=norm($('#q').value);return books.filter(b=>(!settings.genre||b.genre===settings.genre)&&(!q||norm(b.title+' '+b.author+' '+b.genre).includes(q))).sort(byTitle)}
+function pctOf(b){const p=getPos(b);return b.chars?Math.min(100,Math.round(p/b.chars*100)):0}
+function whenText(t){const d=Date.now()-t,m=Math.round(d/60000);if(m<2)return'épp most';if(m<60)return m+' perce';const h=Math.round(m/60);if(h<24)return h+' órája';const n=Math.round(h/24);return n===1?'tegnap':n+' napja'}
+function renderRecent(host){
+  const list=books.filter(b=>lastAt.get(b.id)).sort((a,b)=>lastAt.get(b.id)-lastAt.get(a.id)).slice(0,12);
+  $('#count').textContent=books.length+' könyv a polcon';
+  if(!list.length){host.innerHTML='<div class="case"><div class="empty">Itt fognak megjelenni a legutóbb hallgatott könyvek. Válassz egyet az „Egy polcon” vagy a „Műfajok szerint” nézetben!</div></div>';return}
+  host.innerHTML=`<div class="recent">${list.map((b,i)=>`<button type="button" class="rcard${i===0?' first':''}" data-id="${esc(b.id)}" style="--c:${b.c};--t:${b.t}" aria-label="${esc(b.title)}, ${esc(b.author)}, ${pctOf(b)}%">
+    <span class="rcov"><span class="rph"><span>${esc(b.title)}</span></span><img alt="" hidden></span>
+    <span class="rinfo"><span class="rt">${esc(b.title)}</span><span class="ra">${esc(b.author)}</span>
+    <span class="rbar"><i style="width:${pctOf(b)}%"></i></span><span class="rmeta">${pctOf(b)}% · ${esc(whenText(lastAt.get(b.id)))}</span></span></button>`).join('')}</div>`;
+  host.querySelectorAll('.rcard').forEach(el=>{const b=books.find(x=>x.id===el.dataset.id);if(b&&b.hasCover)loadCover(b).then(img=>{if(img&&el.isConnected){const im=el.querySelector('img');im.src=img;im.hidden=false;el.querySelector('.rph').hidden=true}})})}
 function render(){
   if(!stage.hidden){pendingRender=true;return}pendingRender=false;
-  const list=filtered(),host=$('#shelves');
+  const host=$('#shelves');
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===settings.view));
+  if(settings.view==='recent'&&!norm($('#q').value)){renderRecent(host);renderChips();return}
+  const list=filtered();
   $('#count').textContent=books.length+' könyv a polcon'+(list.length!==books.length?` · ${list.length} látszik`:'');
   if(!list.length){host.innerHTML=`<div class="case"><div class="empty">${books.length?'Ilyen könyvet nem találtam a polcon. Próbáld a cím vagy a szerző egy részével!':'Még üres a polc. Tedd fel az első könyvet a jobb oldalon, vagy várd meg, amíg a OneDrive-ról megérkeznek.'}</div></div>`}
   else{const groups=settings.view==='genre'?[...new Set(list.map(b=>b.genre))].sort((a,b)=>a.localeCompare(b,'hu')).map(g=>[g,list.filter(b=>b.genre===g)]):[[null,list]];
     host.innerHTML=groups.map(([g,arr])=>`<section class="case">${g?`<div class="plate">${esc(g)}</div>`:''}<div class="row">${arr.map(spineHTML).join('')}</div></section>`).join('')}
+  renderChips()}
+function renderChips(){
   const gs=[...new Set(books.map(b=>b.genre))].sort((a,b)=>a.localeCompare(b,'hu'));
   if(settings.genre&&!gs.includes(settings.genre))settings.genre=null;
   $('#chips').innerHTML=[`<button type="button" data-g="" aria-pressed="${!settings.genre}">Mind</button>`,...gs.map(g=>`<button type="button" data-g="${esc(g)}" aria-pressed="${settings.genre===g}">${esc(g)}</button>`)].join('');
-  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===settings.view));
 }
-$('#shelves').addEventListener('click',e=>{const s=e.target.closest('.spine');if(s)openBook(s.dataset.id,s)});
-$('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;settings.genre=b.dataset.g||null;saveSettings();render()});
+$('#shelves').addEventListener('click',e=>{const s=e.target.closest('.spine,.rcard');if(s)openBook(s.dataset.id,s)});
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;settings.genre=b.dataset.g||null;if(settings.view==='recent'&&settings.genre)settings.view='genre';saveSettings();render()});
 document.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;settings.view=b.dataset.view;saveSettings();render()});
 $('#q').addEventListener('input',render);
 
@@ -178,7 +196,9 @@ stage.addEventListener('click',async e=>{
 let webVoices=[];
 function loadVoices(){try{webVoices=speechSynthesis.getVoices().filter(v=>/^hu/i.test(v.lang))}catch(e){webVoices=[]}if(!stage.hidden)renderVoices()}
 try{speechSynthesis.onvoiceschanged=loadVoices;loadVoices()}catch(e){}
-async function loadCloudVoices(){if(!TTS.enabled)return;try{const j=await api('voices');cloudVoices=(j.voices||[]).filter(v=>/^hu-HU-[A-Za-z0-9-]+$/.test(v.name));if(!stage.hidden)renderVoices()}catch(e){}}
+let voicesP=null;
+function loadCloudVoices(){if(!TTS.enabled)return Promise.resolve();if(cloudVoices.length)return Promise.resolve();
+  return voicesP||=api('voices').then(j=>{cloudVoices=(j.voices||[]).filter(v=>/^hu-HU-[A-Za-z0-9-]+$/.test(v.name));if(!stage.hidden)renderVoices()}).catch(()=>{}).finally(()=>{voicesP=null})}
 const TIER_NAME={wavenet:'WaveNet',chirp:'Chirp 3 HD',neural2:'Neural2',standard:'Standard'};
 const TIER_NOTE={wavenet:'természetes hang',chirp:'a legélethűbb hang',neural2:'természetes hang',standard:'egyszerűbb hang'};
 const TIER_RANK={wavenet:0,chirp:1,neural2:2,standard:3};
@@ -189,7 +209,8 @@ function voiceList(){
   const W=webVoices.map(v=>({id:'web:'+v.name,engine:'web',v,name:prettyWeb(v),note:/natural|online|neural/i.test(v.name)?'természetes hang':/google/i.test(v.name)?'Google-hang':'a készülék saját hangja',rank:/natural|neural/i.test(v.name)?0:1})).sort((a,b)=>a.rank-b.rank);
   return C.concat(W)}
 let cloudBlocked=false;
-function currentVoice(){const L=voiceList();let v=L.find(x=>x.id===settings.voice)||L.find(x=>x.engine==='cloud'&&x.tier==='wavenet')||L[0]||null;if(v&&v.engine==='cloud'&&cloudBlocked)v=L.find(x=>x.engine==='web')||null;return v}
+const wantedVoice=()=>(cur&&bookVoices.get(cur.id))||settings.voice;
+function currentVoice(){const L=voiceList(),want=wantedVoice();let v=L.find(x=>x.id===want)||L.find(x=>x.engine==='cloud'&&x.tier==='wavenet')||L[0]||null;if(v&&v.engine==='cloud'&&cloudBlocked)v=L.find(x=>x.engine==='web')||null;return v}
 function pct(t){const lim=(TTS.limits||{})[t]||0,u=((TTS.usage||{}).chars||{})[t]||0;return lim?Math.min(100,Math.round(u/lim*100)):0}
 function renderVoices(){
   const L=voiceList(),c=currentVoice();
@@ -219,7 +240,9 @@ async function preview(id){
   else{const u=new SpeechSynthesisUtterance(`Szia! Szívesen felolvasom neked ezt a könyvet: ${cur?cur.title:''}. Kényelmesen ülsz?`);u.voice=v.v;u.lang=v.v.lang;u.rate=rate();u.onend=done;u.onerror=done;speechSynthesis.cancel();setTimeout(()=>speechSynthesis.speak(u),60)}
 }
 vpop.addEventListener('click',e=>{const p=e.target.closest('.pick'),t=e.target.closest('.taste');
-  if(p){const was=player.playing;pause();settings.voice=p.dataset.v;cloudBlocked=false;saveSettings();renderVoices();tick(true);if(was)play()}
+  if(p){const was=player.playing;pause();settings.voice=p.dataset.v;cloudBlocked=false;saveSettings();
+    if(cur){bookVoices.set(cur.id,p.dataset.v);api('setVoice',{id:cur.id,voice:p.dataset.v}).catch(()=>{})}
+    renderVoices();tick(true);if(was)play()}
   if(t)preview(t.dataset.taste)});
 
 /* ---------- lejátszó ---------- */
@@ -253,8 +276,13 @@ function loop(){tick();if(player.playing){player.raf=requestAnimationFrame(loop)
 function calibrate(len,sec){if(sec<2||len<200)return;const v=settings.voice;if(!v)return;const m=len/sec/(player.engine==='cloud'?1:rate());if(m<4||m>40)return;const old=settings.cps[v]||14;settings.cps[v]=Math.round((old*.7+m*.3)*100)/100;saveSettings()}
 function snapBack(text,off){if(off<=0)return 0;const re=/[.!?…]["”»’)]*\s+|\n/g;let m,b=0;while((m=re.exec(text))&&m.index+m[0].length<=off)b=m.index+m[0].length;return b}
 function play(){
-  if(!player.pages||player.playing)return;const v=currentVoice();if(!v){openV();return}
+  if(!player.pages||player.playing)return;
+  /* ha a könyv felhős hanggal szól, de a hanglista még nem érkezett meg, megvárjuk, hogy ne váltson másik hangra */
+  if(String(wantedVoice()||'').startsWith('cloud:')&&!cloudVoices.length&&TTS.enabled&&!cloudBlocked){
+    unlock(audio);$('#nowLine').textContent='A hang betöltése…';loadCloudVoices().then(()=>{renderVoices();if(!player.playing&&cloudVoices.length)play();else if(!cloudVoices.length)tick(true)});return}
+  const v=currentVoice();if(!v){openV();return}
   stopPreview();if(!settings.voice){settings.voice=v.id;saveSettings()}
+  if(cur&&!bookVoices.has(cur.id)&&!cloudBlocked){bookVoices.set(cur.id,v.id);api('setVoice',{id:cur.id,voice:v.id}).catch(()=>{})}
   if(player.cum[player.i]+player.ch>=player.total-5){player.i=0;player.ch=0}
   if(v.engine==='cloud')unlock(audio);
   player.playing=true;player.hasB=false;player.engine=v.engine;const my=++player.token;cancelAnimationFrame(player.raf);loop();

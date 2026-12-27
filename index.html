@@ -180,6 +180,25 @@ body.reading .room,body.reading .top{filter:blur(3px) saturate(.7);opacity:.35}
 .vgroup{font:italic 14px Fraunces,Georgia,serif;color:#7a6852;padding:8px 10px 0}
 .note{font-size:14px;color:#7a5a2c;background:#f6ead2;border-radius:10px;padding:8px 12px;margin:0}
 .note[hidden]{display:none}
+
+/* legutóbb hallgatott könyvek */
+.recent{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px}
+.rcard{display:flex;gap:16px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:16px;padding:14px;min-height:44px;color:var(--ink);transition:transform .2s,box-shadow .2s}
+.rcard:hover,.rcard:focus-visible{transform:translateY(-3px);box-shadow:0 14px 30px -16px rgba(0,0,0,.45)}
+.rcard.first{grid-column:1/-1;padding:18px}
+.rcov{flex:none;width:84px;aspect-ratio:2/3;border-radius:4px 8px 8px 4px;overflow:hidden;background:var(--c);color:var(--t);box-shadow:0 8px 16px -8px rgba(0,0,0,.5);position:relative}
+.rcard.first .rcov{width:120px}
+.rcov img{width:100%;height:100%;object-fit:cover;display:block}
+.rph{position:absolute;inset:0;display:grid;place-items:center;padding:8px;text-align:center;font:600 13px/1.15 Fraunces,Georgia,serif}
+.rph[hidden],.rcov img[hidden]{display:none}
+.rinfo{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.rt{font:600 19px/1.2 Fraunces,Georgia,serif}
+.rcard.first .rt{font-size:clamp(22px,2.6vw,30px)}
+.rcard.first .rinfo::before{content:"Folytatás";font-size:14px;font-weight:700;color:var(--accent)}
+.ra{font-size:15px;color:var(--soft)}
+.rbar{height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}
+.rbar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.rmeta{font-size:14px;color:var(--soft)}
 </style>
 </head>
 <body>
@@ -191,6 +210,7 @@ body.reading .room,body.reading .top{filter:blur(3px) saturate(.7);opacity:.35}
     <div class="shelfHead">
       <span class="count" id="count"></span>
       <div class="seg" role="group" aria-label="Elrendezés">
+        <button type="button" data-view="recent" aria-pressed="false">Legutóbbiak</button>
         <button type="button" data-view="all" aria-pressed="true">Egy polcon</button>
         <button type="button" data-view="genre" aria-pressed="false">Műfajok szerint</button>
       </div>
