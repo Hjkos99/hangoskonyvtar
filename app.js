@@ -93,8 +93,8 @@ function filtered(){const q=norm($('#q').value);return books.filter(b=>(!setting
 const STAR='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 17.3l-5.9 3.2 1.3-6.5-4.9-4.6 6.6-.8z"/></svg>';
 const dayText=t=>new Date(t).toLocaleDateString('hu',{month:'short',day:'numeric'});
 function setDone(b,on){if(!b)return;if(on)doneAt.set(b.id,Date.now());else doneAt.delete(b.id);api('setDone',{id:b.id,done:!!on}).catch(()=>{});if(cur===b)updateDoneUI()}
-function updateDoneUI(){if(!cur)return;const d=doneAt.get(cur.id),el=$('#doneBtn');
-  if(el){el.innerHTML=d?`<span class="doneTag">${STAR}Meghallgatva · ${esc(dayText(d))}</span> <span class="undo">Mégsem</span>`:'Megjelölöm meghallgatottként';el.classList.toggle('isDone',!!d);el.setAttribute('aria-pressed',String(!!d))}
+function updateDoneUI(){if(!cur)return;const d=doneAt.get(cur.id);
+  document.querySelectorAll('.doneBtn').forEach(el=>{el.innerHTML=d?`<span class="doneTag">${STAR}Meghallgatva · ${esc(dayText(d))}</span> <span class="undo">Mégsem</span>`:'Megjelölöm meghallgatottként';el.classList.toggle('isDone',!!d);el.setAttribute('aria-pressed',String(!!d))});
   $('#restart').hidden=!d}
 function pctOf(b){const p=getPos(b);return b.chars?Math.min(100,Math.round(p/b.chars*100)):0}
 function whenText(t){const d=Date.now()-t,m=Math.round(d/60000);if(m<2)return'épp most';if(m<60)return m+' perce';const h=Math.round(m/60);if(h<24)return h+' órája';const n=Math.round(h/24);return n===1?'tegnap':n+' napja'}
@@ -151,8 +151,10 @@ async function fillBook(b){
   stage.style.setProperty('--c',b.c);stage.style.setProperty('--t',b.t);stage.style.setProperty('--c2',b.c2);stage.style.setProperty('--sw',dims(b).w+'px');
   $('#sfTitle').textContent=b.title;
   const left=`<div class="genreTag">${esc(b.genre)}</div><h2 class="bt" id="bTitle">${esc(b.title)}</h2><p class="ba">${esc(b.author)}</p>${ORN}<p class="teaser">${esc(b.teaser)}</p>`;
-  $('#back2').innerHTML=left+`<button type="button" class="doneBtn" id="doneBtn"></button><div class="meta"><span>${esc(hoursText(b.chars||0))}</span><button type="button" class="linkBtn" id="del">Levétel a polcról</button></div>`;
-  $('#leftDup').innerHTML=left.replace('id="bTitle"','');
+  const extra=`<button type="button" class="doneBtn"></button><div class="meta"><span>${esc(hoursText(b.chars||0))}</span><button type="button" class="linkBtn delBtn">Levétel a polcról</button></div>`;
+  $('#back2').innerHTML=left+extra;
+  /* telefonon a bal oldali lap nem látszik, ezért ott a jobb oldal tetejére kerül minden */
+  $('#leftDup').innerHTML=left.replace('id="bTitle"','')+extra;
   const img=await loadCover(b);
   $('#front').innerHTML=img?`<img alt="" src="${img}">`:`<div class="ft">${esc(b.title)}</div><div class="fo"></div><div class="fa">${esc(b.author)}</div>`;
   $('#note').hidden=true;closeV();renderVoices();updateDoneUI();
@@ -197,8 +199,8 @@ function hideStage(){stage.hidden=true;[wrap,cover,sceneBg].forEach(el=>el.getAn
 $('#close').addEventListener('click',closeBook);
 addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('#modal').hidden){closeModal();return}if(!$('#vpop').hidden){closeV();$('#vbtn').focus();return}if(!stage.hidden)closeBook()});
 stage.addEventListener('click',async e=>{
-  if(e.target.closest('#doneBtn')){setDone(cur,!doneAt.has(cur.id));return}
-  const d=e.target.closest('#del');if(!d)return;
+  if(e.target.closest('.doneBtn')){setDone(cur,!doneAt.has(cur.id));return}
+  const d=e.target.closest('.delBtn');if(!d)return;
   if(!d.classList.contains('warn')){d.classList.add('warn');d.textContent='Biztosan leveszed? Kattints újra.';setTimeout(()=>{if(d.isConnected){d.classList.remove('warn');d.textContent='Levétel a polcról'}},5000);return}
   pause();const b=cur;books=books.filter(x=>x.id!==b.id);cur=null;hideStage();
   del('texts',b.id);del('covers',b.id);
