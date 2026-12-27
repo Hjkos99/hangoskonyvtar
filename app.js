@@ -52,7 +52,7 @@ async function api(action,data){
 
 let books=[],cur=null,busy=false,narrow=false,lastSpineId=null,pendingRender=false;
 let TTS={enabled:false,usage:{chars:{}},limits:{}},ONEDRIVE={configured:false,connected:false},cloudVoices=[];
-const progress=new Map(),lastAt=new Map(),bookVoices=new Map();
+const progress=new Map(),lastAt=new Map(),bookVoices=new Map(),doneAt=new Map();
 function cleanBook(d){d=d||{};const bg=(Array.isArray(d.bg)?d.bg:[]).map(x=>col(x,'#222222'));while(bg.length<3)bg.push(['#1c1a17','#3a3a3a','#e0c080'][bg.length]);
   return{id:String(d.id||''),title:String(d.title||'Névtelen kötet').slice(0,200),author:String(d.author||'').slice(0,200),genre:String(d.genre||'Egyéb').slice(0,60),teaser:String(d.teaser||'').slice(0,700),chars:Math.max(0,+d.chars||0),
    c:col(d.c,'#2f4b6e'),t:col(d.t,'#f1e3c3'),c2:col(d.c2,col(d.c,'#2f4b6e')),bg:bg.slice(0,3),ratio:Math.min(1.8,Math.max(1.1,+d.ratio||1.45)),hasCover:!!d.hasCover,added:+d.added||0}}
@@ -67,7 +67,8 @@ function applyLibrary(j){
   Object.entries(j.progress||{}).forEach(([k,v])=>{if(!(player.playing&&cur&&cur.id===k))progress.set(k,+v||0)});
   Object.entries(j.lastAt||{}).forEach(([k,v])=>{if(+v>(lastAt.get(k)||0))lastAt.set(k,+v)});
   Object.entries(j.voices||{}).forEach(([k,v])=>{if(typeof v==='string'&&!(player.playing&&cur&&cur.id===k))bookVoices.set(k,v)});
-  if(!applyLibrary.done){applyLibrary.done=true;if(!ls.get('hk-settings',{}).view&&lastAt.size)settings.view='recent'}
+  doneAt.clear();Object.entries(j.done||{}).forEach(([k,v])=>{if(+v)doneAt.set(k,+v)});
+  if(!applyLibrary.done){applyLibrary.done=true;if(!ls.get('hk-settings',{}).view&&(lastAt.size||doneAt.size))settings.view='recent'}
   TTS=j.tts||TTS;ONEDRIVE=j.onedrive||ONEDRIVE;
   if(cur){const n=books.find(b=>b.id===cur.id);if(n){Object.assign(cur,n);books[books.indexOf(n)]=cur}}
   render()}
@@ -87,19 +88,30 @@ async function start(fromPin){
 const byTitle=(a,b)=>a.title.localeCompare(b.title,'hu');
 function surname(a){return String(a||'').split(/,| és | & /).map(x=>x.trim().split(' ').slice(-1)[0]).filter(Boolean).join(' · ')}
 function dims(b){const h=196+hash(b.title)%42;const len=b.title.length;const fs=Math.min(19,Math.max(11,(h-86)/(len*.56)));const w=Math.round(Math.max(Math.min(64,Math.max(34,24+(b.chars||450000)/21000)),fs+20));return{h,w,fs:fs.toFixed(1)}}
-function spineHTML(b){const d=dims(b),p=getPos(b);return `<div class="slot"><button type="button" class="spine" data-id="${esc(b.id)}" style="--c:${b.c};--t:${b.t};--w:${d.w}px;--h:${d.h}px;--fs:${d.fs}px" aria-label="${esc(b.title)}, ${esc(b.author)}"><span class="t">${esc(b.title)}</span><span class="a">${esc(surname(b.author))}</span>${p>0?'<i class="rib" title="Itt tartasz"></i>':''}</button></div>`}
-function filtered(){const q=norm($('#q').value);return books.filter(b=>(!settings.genre||b.genre===settings.genre)&&(!q||norm(b.title+' '+b.author+' '+b.genre).includes(q))).sort(byTitle)}
+function spineHTML(b){const d=dims(b),p=getPos(b);return `<div class="slot"><button type="button" class="spine" data-id="${esc(b.id)}" style="--c:${b.c};--t:${b.t};--w:${d.w}px;--h:${d.h}px;--fs:${d.fs}px" aria-label="${esc(b.title)}, ${esc(b.author)}"><span class="t">${esc(b.title)}</span><span class="a">${esc(surname(b.author))}</span>${p>0?'<i class="rib" title="Itt tartasz"></i>':''}${doneAt.has(b.id)?`<i class="sstar" title="Meghallgatva">${STAR}</i>`:''}</button></div>`}
+function filtered(){const q=norm($('#q').value);return books.filter(b=>(!settings.genre||(settings.genre==='__done'?doneAt.has(b.id):b.genre===settings.genre))&&(!q||norm(b.title+' '+b.author+' '+b.genre).includes(q))).sort(byTitle)}
+const STAR='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 17.3l-5.9 3.2 1.3-6.5-4.9-4.6 6.6-.8z"/></svg>';
+const dayText=t=>new Date(t).toLocaleDateString('hu',{month:'short',day:'numeric'});
+function setDone(b,on){if(!b)return;if(on)doneAt.set(b.id,Date.now());else doneAt.delete(b.id);api('setDone',{id:b.id,done:!!on}).catch(()=>{});if(cur===b)updateDoneUI()}
+function updateDoneUI(){if(!cur)return;const d=doneAt.get(cur.id),el=$('#doneBtn');
+  if(el){el.innerHTML=d?`<span class="doneTag">${STAR}Meghallgatva · ${esc(dayText(d))}</span> <span class="undo">Mégsem</span>`:'Megjelölöm meghallgatottként';el.classList.toggle('isDone',!!d);el.setAttribute('aria-pressed',String(!!d))}
+  $('#restart').hidden=!d}
 function pctOf(b){const p=getPos(b);return b.chars?Math.min(100,Math.round(p/b.chars*100)):0}
 function whenText(t){const d=Date.now()-t,m=Math.round(d/60000);if(m<2)return'épp most';if(m<60)return m+' perce';const h=Math.round(m/60);if(h<24)return h+' órája';const n=Math.round(h/24);return n===1?'tegnap':n+' napja'}
 function renderRecent(host){
-  const list=books.filter(b=>lastAt.get(b.id)).sort((a,b)=>lastAt.get(b.id)-lastAt.get(a.id)).slice(0,12);
+  const list=books.filter(b=>lastAt.get(b.id)&&getPos(b)>0).sort((a,b)=>lastAt.get(b.id)-lastAt.get(a.id)).slice(0,12);
+  const done=books.filter(b=>doneAt.get(b.id)).sort((a,b)=>doneAt.get(b.id)-doneAt.get(a.id));
   $('#count').textContent=books.length+' könyv a polcon';
-  if(!list.length){host.innerHTML='<div class="case"><div class="empty">Itt fognak megjelenni a legutóbb hallgatott könyvek. Válassz egyet az „Egy polcon” vagy a „Műfajok szerint” nézetben!</div></div>';return}
-  host.innerHTML=`<div class="recent">${list.map((b,i)=>`<button type="button" class="rcard${i===0?' first':''}" data-id="${esc(b.id)}" style="--c:${b.c};--t:${b.t}" aria-label="${esc(b.title)}, ${esc(b.author)}, ${pctOf(b)}%">
+  if(!list.length&&!done.length){host.innerHTML='<div class="case"><div class="empty">Itt fognak megjelenni a legutóbb hallgatott könyvek. Válassz egyet az „Egy polcon” vagy a „Műfajok szerint” nézetben!</div></div>';return}
+  const year=new Date().getFullYear(),thisYear=done.filter(b=>new Date(doneAt.get(b.id)).getFullYear()===year).length;
+  const doneHTML=done.length?`<h2 class="secT">Már meghallgattam</h2>${thisYear?`<p class="stat">Idén <b>${thisYear}</b> könyvet hallgattál meg.</p>`:''}<div class="doneGrid">${done.map(b=>`<button type="button" class="dcard" data-id="${esc(b.id)}" style="--c:${b.c};--t:${b.t}" aria-label="${esc(b.title)}, meghallgatva ${esc(dayText(doneAt.get(b.id)))}">
+    <span class="rcov"><span class="rph"><span>${esc(b.title)}</span></span><img alt="" hidden><span class="dstar">${STAR}</span></span>
+    <span class="dt">${esc(b.title)}</span><span class="dm">${esc(dayText(doneAt.get(b.id)))}</span></button>`).join('')}</div>`:'';
+  host.innerHTML=(list.length?`<h2 class="secT">Most hallgatom</h2><div class="recent">`:'<div class="recent" hidden>')+`${list.map((b,i)=>`<button type="button" class="rcard${i===0?' first':''}" data-id="${esc(b.id)}" style="--c:${b.c};--t:${b.t}" aria-label="${esc(b.title)}, ${esc(b.author)}, ${pctOf(b)}%">
     <span class="rcov"><span class="rph"><span>${esc(b.title)}</span></span><img alt="" hidden></span>
     <span class="rinfo"><span class="rt">${esc(b.title)}</span><span class="ra">${esc(b.author)}</span>
-    <span class="rbar"><i style="width:${pctOf(b)}%"></i></span><span class="rmeta">${pctOf(b)}% · ${esc(whenText(lastAt.get(b.id)))}</span></span></button>`).join('')}</div>`;
-  host.querySelectorAll('.rcard').forEach(el=>{const b=books.find(x=>x.id===el.dataset.id);if(b&&b.hasCover)loadCover(b).then(img=>{if(img&&el.isConnected){const im=el.querySelector('img');im.src=img;im.hidden=false;el.querySelector('.rph').hidden=true}})})}
+    <span class="rbar"><i style="width:${pctOf(b)}%"></i></span><span class="rmeta">${pctOf(b)}% · ${esc(whenText(lastAt.get(b.id)))}</span></span></button>`).join('')}</div>`+doneHTML;
+  host.querySelectorAll('.rcard,.dcard').forEach(el=>{const b=books.find(x=>x.id===el.dataset.id);if(b&&b.hasCover)loadCover(b).then(img=>{if(img&&el.isConnected){const im=el.querySelector('img');im.src=img;im.hidden=false;el.querySelector('.rph').hidden=true}})})}
 function render(){
   if(!stage.hidden){pendingRender=true;return}pendingRender=false;
   const host=$('#shelves');
@@ -113,11 +125,11 @@ function render(){
   renderChips()}
 function renderChips(){
   const gs=[...new Set(books.map(b=>b.genre))].sort((a,b)=>a.localeCompare(b,'hu'));
-  if(settings.genre&&!gs.includes(settings.genre))settings.genre=null;
-  $('#chips').innerHTML=[`<button type="button" data-g="" aria-pressed="${!settings.genre}">Mind</button>`,...gs.map(g=>`<button type="button" data-g="${esc(g)}" aria-pressed="${settings.genre===g}">${esc(g)}</button>`)].join('');
+  if(settings.genre&&settings.genre!=='__done'&&!gs.includes(settings.genre))settings.genre=null;
+  $('#chips').innerHTML=[`<button type="button" data-g="" aria-pressed="${!settings.genre}">Mind</button>`,...(doneAt.size?[`<button type="button" class="chipDone" data-g="__done" aria-pressed="${settings.genre==='__done'}">${STAR}Meghallgatott</button>`]:[]),...gs.map(g=>`<button type="button" data-g="${esc(g)}" aria-pressed="${settings.genre===g}">${esc(g)}</button>`)].join('');
 }
-$('#shelves').addEventListener('click',e=>{const s=e.target.closest('.spine,.rcard');if(s)openBook(s.dataset.id,s)});
-$('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;settings.genre=b.dataset.g||null;if(settings.view==='recent'&&settings.genre)settings.view='genre';saveSettings();render()});
+$('#shelves').addEventListener('click',e=>{const s=e.target.closest('.spine,.rcard,.dcard');if(s)openBook(s.dataset.id,s)});
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;settings.genre=b.dataset.g||null;if(settings.view==='recent'&&settings.genre)settings.view=settings.genre==='__done'?'all':'genre';saveSettings();render()});
 document.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;settings.view=b.dataset.view;saveSettings();render()});
 $('#q').addEventListener('input',render);
 
@@ -139,11 +151,11 @@ async function fillBook(b){
   stage.style.setProperty('--c',b.c);stage.style.setProperty('--t',b.t);stage.style.setProperty('--c2',b.c2);stage.style.setProperty('--sw',dims(b).w+'px');
   $('#sfTitle').textContent=b.title;
   const left=`<div class="genreTag">${esc(b.genre)}</div><h2 class="bt" id="bTitle">${esc(b.title)}</h2><p class="ba">${esc(b.author)}</p>${ORN}<p class="teaser">${esc(b.teaser)}</p>`;
-  $('#back2').innerHTML=left+`<div class="meta"><span>${esc(hoursText(b.chars||0))}</span><button type="button" class="linkBtn" id="del">Levétel a polcról</button></div>`;
+  $('#back2').innerHTML=left+`<button type="button" class="doneBtn" id="doneBtn"></button><div class="meta"><span>${esc(hoursText(b.chars||0))}</span><button type="button" class="linkBtn" id="del">Levétel a polcról</button></div>`;
   $('#leftDup').innerHTML=left.replace('id="bTitle"','');
   const img=await loadCover(b);
   $('#front').innerHTML=img?`<img alt="" src="${img}">`:`<div class="ft">${esc(b.title)}</div><div class="fo"></div><div class="fa">${esc(b.author)}</div>`;
-  $('#note').hidden=true;closeV();renderVoices();
+  $('#note').hidden=true;closeV();renderVoices();updateDoneUI();
   if('mediaSession' in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:b.title,artist:b.author,album:'Hangoskönyvtár',artwork:img?[{src:img,sizes:'512x512',type:'image/jpeg'}]:[{src:'icon-512.png',sizes:'512x512',type:'image/png'}]})}catch(e){}}
 }
 function spineRect(el){if(el&&el.isConnected){const r=el.getBoundingClientRect();if(r.width)return r}return{left:innerWidth/2-20,top:innerHeight-40,width:40,height:220}}
@@ -185,6 +197,7 @@ function hideStage(){stage.hidden=true;[wrap,cover,sceneBg].forEach(el=>el.getAn
 $('#close').addEventListener('click',closeBook);
 addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('#modal').hidden){closeModal();return}if(!$('#vpop').hidden){closeV();$('#vbtn').focus();return}if(!stage.hidden)closeBook()});
 stage.addEventListener('click',async e=>{
+  if(e.target.closest('#doneBtn')){setDone(cur,!doneAt.has(cur.id));return}
   const d=e.target.closest('#del');if(!d)return;
   if(!d.classList.contains('warn')){d.classList.add('warn');d.textContent='Biztosan leveszed? Kattints újra.';setTimeout(()=>{if(d.isConnected){d.classList.remove('warn');d.textContent='Levétel a polcról'}},5000);return}
   pause();const b=cur;books=books.filter(x=>x.id!==b.id);cur=null;hideStage();
@@ -333,9 +346,10 @@ function runWeb(my,v){
     clearInterval(P.keep);if(/google/i.test(v.v.name)&&!/android/i.test(navigator.userAgent))P.keep=setInterval(()=>{if(my!==P.token){clearInterval(P.keep);return}try{if(speechSynthesis.speaking){speechSynthesis.pause();speechSynthesis.resume()}}catch(e){}},10000)},90)}
 function pause(){const P=player;if(!P.playing)return;const c=liveChars();P.playing=false;P.token++;clearInterval(P.keep);waiting=false;
   try{speechSynthesis.cancel()}catch(e){}audio.pause();cancelAnimationFrame(P.raf);setChars(c);if(cur)setPos(cur,c,true);tick(true)}
-function finished(){const P=player;P.playing=false;P.token++;clearInterval(P.keep);cancelAnimationFrame(P.raf);audio.pause();P.i=0;P.ch=0;if(cur)setPos(cur,0,true);tick(true);$('#nowLine').textContent='Vége a könyvnek. Remélem, jó volt együtt olvasni.'}
+function finished(){const P=player;P.playing=false;P.token++;clearInterval(P.keep);cancelAnimationFrame(P.raf);audio.pause();P.i=0;P.ch=0;if(cur){setPos(cur,0,true);setDone(cur,true)}tick(true);$('#nowLine').textContent='Vége a könyvnek. Remélem, jó volt együtt olvasni. Felkerült a meghallgatott könyveid közé.'}
 function seekChars(c){if(!player.cum)return;const was=player.playing;pause();setChars(c);if(cur)setPos(cur,liveChars(),true);tick(true);if(was)play()}
 $('#play').addEventListener('click',()=>player.playing?pause():play());
+$('#restart').addEventListener('click',()=>{if(!player.cum)return;pause();setChars(0);if(cur)setPos(cur,0,true);tick(true);play()});
 $('#back').addEventListener('click',()=>seekChars(liveChars()-30*cps()));
 $('#fwd').addEventListener('click',()=>seekChars(liveChars()+30*cps()));
 if('mediaSession' in navigator){try{
